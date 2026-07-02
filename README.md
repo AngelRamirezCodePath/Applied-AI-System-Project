@@ -112,31 +112,121 @@ You can add more tests in `tests/test_recommender.py`.
 
 ## Sample Recommendation Output
 
-Output of `python -m src.main` for the default profile (`genre=pop, mood=happy, energy=0.8`):
+`src/main.py` now runs the recommender against five named `user_prefs` dictionaries in one pass: three "normal" taste profiles and two adversarial/edge-case profiles designed to probe the scoring logic. Full output of `python -m src.main`:
 
 ```
 Loading songs from data/songs.csv...
 Loaded songs: 18
 
 ==================================================
+PROFILE: High-Energy Pop  {'genre': 'pop', 'mood': 'happy', 'energy': 0.85}
 TOP RECOMMENDATIONS
 ==================================================
 
-1. Sunrise City (Score: 4.48)
+1. Sunrise City (Score: 4.47)
    Reasons: matches your favorite genre (pop) and matches your favorite mood (happy) and has an energy level close to what you like
 
-2. Gym Hero (Score: 2.87)
+2. Gym Hero (Score: 2.92)
    Reasons: matches your favorite genre (pop) and has an energy level close to what you like
 
-3. Rooftop Lights (Score: 2.46)
+3. Rooftop Lights (Score: 2.41)
    Reasons: matches your favorite mood (happy) and has an energy level close to what you like
 
-4. Night Drive Loop (Score: 0.95)
+4. Storm Runner (Score: 0.94)
    Reasons: has an energy level close to what you like
 
-5. Concrete Bloom (Score: 0.91)
+5. Night Drive Loop (Score: 0.90)
+   Reasons: has an energy level close to what you like
+
+
+==================================================
+PROFILE: Chill Lofi  {'genre': 'lofi', 'mood': 'chill', 'energy': 0.35, 'likes_acoustic': True}
+TOP RECOMMENDATIONS
+==================================================
+
+1. Library Rain (Score: 4.93)
+   Reasons: matches your favorite genre (lofi) and matches your favorite mood (chill) and has an energy level close to what you like and has an acoustic sound you tend to enjoy
+
+2. Midnight Coding (Score: 4.79)
+   Reasons: matches your favorite genre (lofi) and matches your favorite mood (chill) and has an energy level close to what you like and has an acoustic sound you tend to enjoy
+
+3. Focus Flow (Score: 3.34)
+   Reasons: matches your favorite genre (lofi) and has an energy level close to what you like and has an acoustic sound you tend to enjoy
+
+4. Spacewalk Thoughts (Score: 2.89)
+   Reasons: matches your favorite mood (chill) and has an energy level close to what you like and has an acoustic sound you tend to enjoy
+
+5. Coffee Shop Stories (Score: 1.43)
+   Reasons: has an energy level close to what you like and has an acoustic sound you tend to enjoy
+
+
+==================================================
+PROFILE: Deep Intense Rock  {'genre': 'rock', 'mood': 'intense', 'energy': 0.9, 'likes_acoustic': False}
+TOP RECOMMENDATIONS
+==================================================
+
+1. Storm Runner (Score: 4.94)
+   Reasons: matches your favorite genre (rock) and matches your favorite mood (intense) and has an energy level close to what you like
+
+2. Gym Hero (Score: 2.94)
+   Reasons: matches your favorite mood (intense) and has an energy level close to what you like
+
+3. Neon Pulse Rave (Score: 1.43)
+   Reasons: has an energy level close to what you like
+
+4. Iron Collapse (Score: 1.42)
+   Reasons: has an energy level close to what you like
+
+5. Sunrise City (Score: 1.33)
+   Reasons: has an energy level close to what you like
+
+
+==================================================
+PROFILE: Adversarial: High-Energy Sad  {'genre': 'pop', 'mood': 'sad', 'energy': 0.9}
+TOP RECOMMENDATIONS
+==================================================
+
+1. Gym Hero (Score: 2.97)
+   Reasons: matches your favorite genre (pop) and has an energy level close to what you like
+
+2. Sunrise City (Score: 2.92)
+   Reasons: matches your favorite genre (pop) and has an energy level close to what you like
+
+3. Broken Porch Light (Score: 1.90)
+   Reasons: matches your favorite mood (sad)
+
+4. Storm Runner (Score: 0.99)
+   Reasons: has an energy level close to what you like
+
+5. Neon Pulse Rave (Score: 0.95)
+   Reasons: has an energy level close to what you like
+
+
+==================================================
+PROFILE: Adversarial: Nonexistent Genre/Mood  {'genre': 'vaporwave', 'mood': 'ecstatic', 'energy': 0.5, 'likes_acoustic': True}
+TOP RECOMMENDATIONS
+==================================================
+
+1. Coffee Shop Stories (Score: 1.31)
+   Reasons: has an energy level close to what you like and has an acoustic sound you tend to enjoy
+
+2. Focus Flow (Score: 1.29)
+   Reasons: has an energy level close to what you like and has an acoustic sound you tend to enjoy
+
+3. Library Rain (Score: 1.28)
+   Reasons: has an energy level close to what you like and has an acoustic sound you tend to enjoy
+
+4. Midnight Coding (Score: 1.27)
+   Reasons: has an energy level close to what you like and has an acoustic sound you tend to enjoy
+
+5. Island Drift (Score: 1.25)
    Reasons: has an energy level close to what you like
 ```
+
+**What the adversarial profiles revealed:**
+
+- **"High-Energy Sad" (`genre=pop, mood=sad, energy=0.9`)** combines signals that don't co-occur in the catalog (the only `sad`-mood song, *Broken Porch Light*, has energy 0.30). The scoring logic doesn't detect the contradiction — it just adds the mood bonus and the (low) energy-closeness term independently, so *Broken Porch Light* still cracks the top 5 at #3 purely on its mood match, ahead of *Storm Runner*, which is a much closer energy fit but shares no genre or mood. This shows the additive model can't distinguish "genuinely well-rounded match" from "sum of two unrelated partial matches" — it doesn't get tricked into crashing or erroring, but it does produce a top 5 that's arguably less coherent than what a human would pick for someone who wants energetic *and* sad music (an inherently contradictory ask).
+- **"Nonexistent Genre/Mood" (`genre=vaporwave, mood=ecstatic`)** — neither value exists anywhere in `data/songs.csv`. `score_song` degrades gracefully: the genre and mood conditionals simply never fire (no error, no crash), so the ranking falls back entirely to `energy` closeness and `acousticness`. The result is a reasonable, if generic, list of calm/acoustic songs near the target energy — proof the system fails safe rather than fails loud when preferences don't match the catalog vocabulary.
 
 **Screenshot or video** *(optional)*: <!-- Insert a screenshot or demo video link here -->
 
@@ -144,11 +234,17 @@ TOP RECOMMENDATIONS
 
 ## Experiments You Tried
 
-Use this section to document the experiments you ran. For example:
+### Weight Shift: energy ×2 (1.0 → 2.0), genre ×0.5 (2.0 → 1.0)
 
-- What happened when you changed the weight on genre from 2.0 to 0.5
-- What happened when you added tempo or valence to the score
-- How did your system behave for different types of users
+Changed in `score_song` (`src/recommender.py`): genre-match bonus `2.0 → 1.0`, energy-closeness multiplier `1.0 → 2.0`. Verified the math stays valid before running: `energy_closeness = 1 - abs(song.energy - user.energy)` is always in `[0, 1]` since both `energy` values are bounded 0–1, so doubling its weight only moves its max contribution from 1.0 to 2.0 — no risk of negative or out-of-range scores. Genre's max contribution simply drops from 2.0 to 1.0. Reran `python -m src.main` against all five profiles; genre/mood bonuses and the ranking logic (`heapq.nlargest`) were untouched.
+
+**What changed:**
+- **High-Energy Pop** — *Rooftop Lights* (mood match + close energy, no genre match) jumped from #3 to #2, passing *Gym Hero* (genre match + close energy, no mood match). With energy weighted higher, a strong energy match now outweighs a genre match when mood is also on your side — genre alone is no longer enough to guarantee the #2 spot.
+- **Chill Lofi** — *Spacewalk Thoughts* (mood + energy match, no genre) rose from #4 to #3, ahead of *Focus Flow* (genre + energy match, no mood). Same pattern: energy weight now lets a mood+energy song outrank a genre+energy song.
+- **Deep Intense Rock / Adversarial: High-Energy Sad** — top-3 order was unchanged; scores shifted up but the relative ranking held because these profiles' top songs already had close energy matches, so nothing new overtook them.
+- **Adversarial: Nonexistent Genre/Mood** — since genre/mood never match here anyway, this profile is scored purely on the (now-doubled) energy term and acousticness. The ranking reshuffled — *Island Drift* (energy 0.48, closer to the 0.5 target) overtook the previous leaders, since energy closeness now dominates the score more heavily than acousticness does.
+
+**Accuracy vs. difference:** the recommendations are *different*, not obviously *more accurate*. Reweighting toward energy makes sense for a user who cares more about "does this feel right" than "is this literally my genre," but it also makes genre-only matches easier to bump out of the top ranks — for a user who explicitly picked a favorite genre, that's arguably a regression. Whether this is an improvement depends entirely on what the (unstated) true user preference actually is; the exercise mainly shows how sensitive the final ranking is to weight choices on a small catalog, where a handful of songs are separated by fractions of a point.
 
 ---
 

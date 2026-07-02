@@ -75,7 +75,7 @@ def score_song(user_prefs: Dict, song: Dict) -> Tuple[float, List[str]]:
     reasons = []
 
     if "genre" in user_prefs and song["genre"] == user_prefs["genre"]:
-        score += 2.0
+        score += 1.0  # EXPERIMENT: halved from 2.0
         reasons.append(f"matches your favorite genre ({song['genre']})")
 
     if "mood" in user_prefs and song["mood"] == user_prefs["mood"]:
@@ -84,7 +84,7 @@ def score_song(user_prefs: Dict, song: Dict) -> Tuple[float, List[str]]:
 
     if "energy" in user_prefs:
         energy_closeness = 1 - abs(song["energy"] - user_prefs["energy"])
-        score += energy_closeness * 1.0
+        score += energy_closeness * 2.0  # EXPERIMENT: doubled from 1.0
         if energy_closeness > 0.8:
             reasons.append("has an energy level close to what you like")
 
