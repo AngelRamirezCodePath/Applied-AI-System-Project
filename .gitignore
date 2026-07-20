@@ -13,3 +13,6 @@ venv/
 
 # Pytest cache
 .pytest_cache/
+
+# Local secrets (GEMINI_API_KEY etc.) — never commit this
+.env
