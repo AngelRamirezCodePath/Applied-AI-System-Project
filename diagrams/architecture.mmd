@@ -1,0 +1,55 @@
+flowchart TD
+    A1["Structured profile input<br/>(USER_PROFILES dict:<br/>genre, mood, energy, likes_acoustic)"]
+    A2["Free-text vibe input<br/>(--query flag, e.g.<br/>'rainy night studying, mellow and acoustic')"]
+
+    KB[("data/knowledge_base.json<br/>28 genre + mood docs")]
+    CSV[("data/songs.csv<br/>18 songs")]
+
+    subgraph Retrieval ["Retrieval — src/retriever.py"]
+        RET["KnowledgeRetriever<br/>retrieve() TF-IDF cosine similarity<br/>retrieve_exact() direct topic lookup"]
+    end
+
+    subgraph Interpretation ["Query Interpretation — src/rag.py"]
+        GUARD["_pick_confident_doc()<br/>confidence guardrail:<br/>drop genre/mood match unless it clears a floor<br/>AND leads the runner-up by 10%+"]
+        KEYWORD["Keyword heuristic<br/>(energy / acousticness from query wording)"]
+        PROF["user_prefs dict<br/>genre, mood, energy, likes_acoustic"]
+    end
+
+    subgraph Scoring ["Scoring and Ranking — src/recommender.py"]
+        SCORE["score_song per song<br/>genre + mood + energy-closeness + acousticness"]
+        RANK["recommend_songs<br/>heapq.nlargest(k) -> top-5 + rule-based reasons"]
+    end
+
+    subgraph Generation ["Grounded Generation — src/rag.py generate_explanation()"]
+        GEN{"GEMINI_API_KEY set<br/>and call succeeds?"}
+        LLM["Gemini API (gemini-flash-latest)<br/>writes explanation grounded ONLY<br/>in retrieved context + song attributes"]
+        FALLBACK["Deterministic offline template<br/>(no key / call fails — logged, not silent)"]
+    end
+
+    OUT["Console output:<br/>ranked list + reasons +<br/>grounded explanation + source + retrieval_confidence"]
+
+    subgraph Reliability ["Reliability & Guardrails"]
+        TESTS["pytest — 11 automated tests<br/>tests/test_recommender.py, tests/test_rag.py"]
+        LOGS["logging — retrieval scores,<br/>dropped low-confidence matches,<br/>LLM failures/fallback triggers"]
+    end
+
+    KB --> RET
+    A2 --> RET
+    A1 -->|"genre/mood already known"| RET
+    RET --> GUARD
+    GUARD --> PROF
+    A2 --> KEYWORD --> PROF
+    A1 -->|"energy / likes_acoustic already known"| PROF
+
+    CSV --> SCORE
+    PROF --> SCORE --> RANK
+    RANK --> GEN
+    RET --> GEN
+    GEN -->|yes| LLM --> OUT
+    GEN -->|no| FALLBACK --> OUT
+
+    TESTS -.verifies.-> RET
+    TESTS -.verifies.-> SCORE
+    TESTS -.verifies.-> GEN
+    LOGS -.observes.-> GUARD
+    LOGS -.observes.-> GEN

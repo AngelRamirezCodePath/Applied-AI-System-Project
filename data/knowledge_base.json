@@ -1,0 +1,170 @@
+[
+  {
+    "id": "genre_pop",
+    "type": "genre",
+    "topic": "pop",
+    "text": "Pop music favors catchy, polished, hook-driven songs meant for broad appeal. It's a common choice for parties, workouts, commutes, or anytime someone wants upbeat, produced sound rather than a raw acoustic feel. Pop typically sits at moderate-to-high energy and low acousticness."
+  },
+  {
+    "id": "genre_lofi",
+    "type": "genre",
+    "topic": "lofi",
+    "text": "Lofi is low-fidelity, mellow, beat-driven music built for background listening during focused or relaxed activities like studying, coding, reading, or rainy-day downtime. It leans toward low-to-moderate energy and higher acousticness or warm, textured production."
+  },
+  {
+    "id": "genre_rock",
+    "type": "genre",
+    "topic": "rock",
+    "text": "Rock centers on driving guitars, drums, and bold, intense energy. It suits workouts, driving, or any moment calling for loud, high-energy, low-acousticness sound with a raw, powerful edge."
+  },
+  {
+    "id": "genre_ambient",
+    "type": "genre",
+    "topic": "ambient",
+    "text": "Ambient music is atmospheric and slow-moving, designed to fade into the background rather than demand attention. It's suited to meditation, sleep, or quiet reflection, and sits at very low energy with high acousticness or organic texture."
+  },
+  {
+    "id": "genre_jazz",
+    "type": "genre",
+    "topic": "jazz",
+    "text": "Jazz features improvisational, smooth instrumentation, often with a relaxed, sophisticated feel. It works well for coffee shops, dinners, or unwinding, typically at low-to-moderate energy with high acousticness."
+  },
+  {
+    "id": "genre_synthwave",
+    "type": "genre",
+    "topic": "synthwave",
+    "text": "Synthwave is retro-futuristic, synthesizer-driven music with a moody, nocturnal atmosphere, often evoking night drives or neon-lit cityscapes. It sits at moderate-to-high energy with very low acousticness, since it's built entirely from electronic production."
+  },
+  {
+    "id": "genre_indie_pop",
+    "type": "genre",
+    "topic": "indie pop",
+    "text": "Indie pop blends pop's catchiness with a more independent, lo-fi-adjacent charm — bright melodies without heavy studio polish. It suits upbeat but personal moments, sitting at moderate-to-high energy with mid-range acousticness."
+  },
+  {
+    "id": "genre_hip_hop",
+    "type": "genre",
+    "topic": "hip hop",
+    "text": "Hip hop is rhythm- and lyric-forward music built on strong beats, often used for motivation, commuting, or energizing moments. It typically has moderate-to-high energy, high danceability, and very low acousticness."
+  },
+  {
+    "id": "genre_classical",
+    "type": "genre",
+    "topic": "classical",
+    "text": "Classical music is orchestral or solo-instrument composition, often slow and emotionally rich, well-suited to quiet reflection, studying, or winding down. It sits at very low energy and very high acousticness, since it relies entirely on acoustic instruments."
+  },
+  {
+    "id": "genre_reggae",
+    "type": "genre",
+    "topic": "reggae",
+    "text": "Reggae has a laid-back, offbeat rhythm associated with sunny, relaxed settings like beach days or easygoing afternoons. It sits at low-to-moderate energy with moderate acousticness."
+  },
+  {
+    "id": "genre_metal",
+    "type": "genre",
+    "topic": "metal",
+    "text": "Metal is loud, distorted, and high-intensity, often channeling aggression or catharsis. It suits workouts or venting moments and sits at very high energy with essentially no acousticness."
+  },
+  {
+    "id": "genre_folk",
+    "type": "genre",
+    "topic": "folk",
+    "text": "Folk music is acoustic-guitar-driven storytelling with a warm, nostalgic feel, often evoking memory or simpler times. It sits at low-to-moderate energy with high acousticness."
+  },
+  {
+    "id": "genre_edm",
+    "type": "genre",
+    "topic": "EDM",
+    "text": "EDM (electronic dance music) is built for high-energy dancing and euphoric peaks, common at parties or raves. It sits at very high energy, high danceability, and essentially no acousticness."
+  },
+  {
+    "id": "genre_rnb",
+    "type": "genre",
+    "topic": "R&B",
+    "text": "R&B blends smooth vocals with rhythm and soul influences, often used for romantic or intimate moods. It sits at low-to-moderate energy with mid-range acousticness."
+  },
+  {
+    "id": "genre_country",
+    "type": "genre",
+    "topic": "country",
+    "text": "Country music tells personal, often melancholy or heartfelt stories over acoustic-leaning instrumentation. It sits at low energy with moderate-to-high acousticness."
+  },
+  {
+    "id": "mood_happy",
+    "type": "mood",
+    "topic": "happy",
+    "text": "A happy mood calls for upbeat, bright, positive-sounding music — high valence, often paired with moderate-to-high energy — well suited to celebrations or good moods."
+  },
+  {
+    "id": "mood_chill",
+    "type": "mood",
+    "topic": "chill",
+    "text": "A chill mood calls for relaxed, unhurried music at low-to-moderate energy, ideal for winding down, studying, or background listening without demanding attention."
+  },
+  {
+    "id": "mood_intense",
+    "type": "mood",
+    "topic": "intense",
+    "text": "An intense mood calls for powerful, high-energy music, often with a driving or aggressive edge — suited to workouts, competition, or high-adrenaline moments."
+  },
+  {
+    "id": "mood_moody",
+    "type": "mood",
+    "topic": "moody",
+    "text": "A moody atmosphere calls for atmospheric, introspective music with some tension or ambiguity — often nocturnal, cinematic, or emotionally layered rather than simply happy or sad."
+  },
+  {
+    "id": "mood_relaxed",
+    "type": "mood",
+    "topic": "relaxed",
+    "text": "A relaxed mood calls for easygoing, low-pressure music at low-to-moderate energy — good for lounging, casual hangouts, or slow afternoons."
+  },
+  {
+    "id": "mood_focused",
+    "type": "mood",
+    "topic": "focused",
+    "text": "A focused mood calls for steady, unobtrusive music that supports concentration, typically at low-to-moderate energy with minimal distracting vocals or dynamics."
+  },
+  {
+    "id": "mood_energetic",
+    "type": "mood",
+    "topic": "energetic",
+    "text": "An energetic mood calls for high-energy, driving music that motivates movement or activity — suited to exercise, commuting, or getting things done."
+  },
+  {
+    "id": "mood_melancholic",
+    "type": "mood",
+    "topic": "melancholic",
+    "text": "A melancholic mood calls for slow, emotionally heavy or wistful music, typically low energy and low valence — suited to quiet, reflective, or sad moments."
+  },
+  {
+    "id": "mood_angry",
+    "type": "mood",
+    "topic": "angry",
+    "text": "An angry mood calls for aggressive, high-intensity music, often loud and distorted, that channels or matches frustration — suited to venting or catharsis."
+  },
+  {
+    "id": "mood_nostalgic",
+    "type": "mood",
+    "topic": "nostalgic",
+    "text": "A nostalgic mood calls for warm, sentimental music that evokes memory or simpler times, often acoustic-leaning and moderate-to-low energy."
+  },
+  {
+    "id": "mood_euphoric",
+    "type": "mood",
+    "topic": "euphoric",
+    "text": "A euphoric mood calls for peak, elated, high-energy music, often electronic, suited to celebration or the high point of a party."
+  },
+  {
+    "id": "mood_romantic",
+    "type": "mood",
+    "topic": "romantic",
+    "text": "A romantic mood calls for smooth, intimate, warm-toned music at low-to-moderate energy, suited to close, personal moments."
+  },
+  {
+    "id": "mood_sad",
+    "type": "mood",
+    "topic": "sad",
+    "text": "A sad mood calls for slow, low-valence, emotionally heavy music, typically low energy, suited to processing difficult feelings."
+  }
+]
