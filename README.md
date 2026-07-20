@@ -1,77 +1,33 @@
-# 🎵 Music Recommender Simulation
+# 🎵 VibeMatch: RAG-Grounded Music Recommender
 
-## Project Summary
+## Original Project
 
-In this project you will build and explain a small music recommender system.
+This extends **Music Recommender Simulation**, a Modules 1–3 mini-project. The original goal was to represent songs and a user "taste profile" as data, design a hand-weighted scoring rule (`score_song`) that turns genre/mood/energy/acousticness matches into a ranked top-5 list, and evaluate the rule against both normal and adversarial taste profiles. It had no retrieval, no free-text input, and no generated explanations — every profile was a hardcoded dict, and every explanation was a templated string built from which conditionals fired.
 
-Your goal is to:
+## Summary
 
-- Represent songs and a user "taste profile" as data
-- Design a scoring rule that turns that data into recommendations
-- Evaluate what your system gets right and wrong
-- Reflect on how this mirrors real world AI recommenders
-
-Replace this paragraph with your own summary of what your version does.
+VibeMatch keeps that scoring engine untouched and adds a **Retrieval-Augmented Generation (RAG)** layer on top of it. A user can now describe a vibe in plain English (`"rainy night studying, something mellow and acoustic"`) instead of filling out exact fields; the system retrieves relevant genre/mood knowledge from a small hand-written knowledge base to interpret that text into a structured profile, runs it through the original scoring rule, and then generates a natural-language explanation of the #1 pick that's grounded in the retrieved context rather than invented. It matters because it's a small, inspectable model of how real recommenders (and RAG systems generally) combine a deterministic ranking core with a retrieval-grounded generation layer — and because building it surfaced a real retrieval failure mode (a confidently-wrong keyword match) that had to be caught and fixed with a guardrail, which is the kind of reliability problem production RAG systems hit constantly.
 
 ---
 
-## How The System Works
+## Architecture Overview
 
-Real systems like Spotify or TikTok rarely ask users to describe their taste directly — instead they infer a taste profile from behavior (likes, skips, replays, dwell time, playlist adds) and compare that profile against known attributes of each item (genre, tempo, mood, audio features, hashtags/topics). A recommendation is really just a similarity score between "what this user tends to engage with" and "what this item is," recomputed continuously as new behavior comes in. This simulation strips that down to the essentials: instead of inferring a taste profile from behavior, we take it as a given (`UserProfile`), and instead of a constantly updating model, we use a fixed scoring rule (`score_song` / `Recommender`) applied once to a static catalog. It prioritizes a small set of interpretable features rather than trying to capture everything a real system would — the goal is to make the *mechanism* (score → rank → recommend) visible, not to build something production-accurate.
+Full diagram source: [`diagrams/architecture.mmd`](diagrams/architecture.mmd)
 
-**`Song` features used in this simulation:**
-- `genre` — categorical, e.g. pop, lofi, jazz, ambient
-- `mood` — categorical, e.g. happy, chill, intense, relaxed
-- `energy` — numeric (0–1), perceived intensity
-- `valence` — numeric (0–1), musical positivity, independent of energy
-- `acousticness` — numeric (0–1), acoustic vs. produced/electronic sound
-- `tempo_bpm`, `danceability` — tracked but not weighted heavily, since they largely echo what `energy` already captures in this catalog
+![Architecture Diagram](assets/architecture.png)
 
-**`UserProfile` information stored:**
-- `favorite_genre` — categorical preference, compared against `Song.genre`
-- `favorite_mood` — categorical preference, compared against `Song.mood`
-- `target_energy` — numeric preference, compared by closeness (not raw magnitude) against `Song.energy`
-- `likes_acoustic` — boolean preference, used to reward or de-emphasize `Song.acousticness`
+**Two ways in, one pipeline:**
 
-**How the score is computed:** `Recommender`/`score_song` add up a genre-match bonus, a mood-match bonus, a closeness score for energy (`1 - abs(song.energy - target_energy)`, so being near the target matters more than being high or low), and an acousticness term that flips direction depending on `likes_acoustic`. Genre is weighted higher than mood, since a genre mismatch usually means the song isn't in the right category at all, while mood is a finer-grained preference layered on top.
+- **Structured profile** (`{"genre": "lofi", "mood": "chill", ...}`) — the five demo profiles from the original project, genre/mood already exact.
+- **Free-text vibe** (`--query "..."`) — new in this version; no exact fields exist yet.
 
-**How songs are chosen:** every song in the catalog is scored independently (the *scoring rule*), then all songs are sorted by score and the top `k` are returned (the *ranking rule*) — keeping these as two separate steps means the scoring logic can be reused for other purposes (like explaining a single recommendation) without being tied to how the final list is assembled.
+**What happens next, regardless of entry point:**
 
-### Algorithm Recipe (finalized)
-
-For a given `Song` and `UserProfile`:
-
-```
-score = 0
-
-if song.genre == user.favorite_genre:
-    score += 2.0                                   # genre match
-
-if song.mood == user.favorite_mood:
-    score += 1.5                                   # mood match
-
-energy_closeness = 1 - abs(song.energy - user.target_energy)
-score += energy_closeness * 1.0                    # reward closeness, not magnitude
-
-if user.likes_acoustic:
-    score += song.acousticness * 0.5
-else:
-    score += (1 - song.acousticness) * 0.5
-
-# tempo_bpm and danceability are tracked but not weighted —
-# they largely re-measure what `energy` already captures in this catalog.
-# valence is tracked but not yet part of the score (see Bias & Limitations below).
-```
-
-Recommend: score every song in the catalog, sort descending, return the top `k`.
-
-### Bias & Limitations We Expect
-
-- **Genre is weighted higher than mood, but genre matching is exact-string-only.** A user who likes "hip hop" gets zero genre credit from an energetically similar metal or EDM track — the system can't recognize "songs that feel like hip hop," only songs literally tagged `hip hop`. This means the recipe may under-recommend great mood/energy matches simply because the genre label differs, and over-recommend a mediocre song purely because its genre tag matches.
-- **Small catalogs make genre sparse.** With many genres and only 1–3 songs per genre, genre matches are rare, which pushes more of the effective differentiation onto `energy` and `acousticness` than the weights alone would suggest.
-- **`energy` and `acousticness` (and to a lesser extent `tempo_bpm`) are inversely correlated in this catalog**, so the acousticness term and the energy-closeness term can reinforce each other rather than adding independent information — a user's "intensity" preference may be getting double-counted rather than genuinely triangulated from two different signals.
-- **`valence` (musical positivity) isn't in the score at all yet**, so the system can't currently tell a happy-sounding song from a sad one at the same energy level, and a `UserProfile` has no way to express valence preference or indifference.
-- **No behavioral signal (likes, skips, replays) feeds into `UserProfile`.** The profile is static and hand-authored, so the system can't adapt after a user rejects a recommendation — unlike real-world recommenders, which continuously update the taste profile from engagement.
+1. **Retrieval** (`src/retriever.py`) — `KnowledgeRetriever` looks up relevant docs in `data/knowledge_base.json` (28 short docs, one per genre and one per mood that appears in the catalog). Structured profiles use `retrieve_exact()` — a direct topic lookup, since the genre/mood string is already known. Free-text queries use `retrieve()` — TF-IDF + cosine similarity over the whole KB, since there's no exact field to key off.
+2. **Query interpretation** (`src/rag.py`) — for free text, `infer_profile_from_query()` turns retrieved docs into `genre`/`mood` fields, and a small keyword heuristic (not retrieval) estimates `energy`/`likes_acoustic` from words like "chill" or "workout". A confidence guardrail (`_pick_confident_doc()`) drops a genre/mood match unless it both clears an absolute floor **and** leads the runner-up candidate by 10%+ — see **Design Decisions** for why a simple floor wasn't enough.
+3. **Scoring and ranking** (`src/recommender.py`, unchanged from the original project) — `score_song` and `recommend_songs` do the same weighted sum + `heapq.nlargest` they always did.
+4. **Grounded generation** (`src/rag.py: generate_explanation()`) — writes a short explanation of the #1 pick. If `GEMINI_API_KEY` is set, Gemini (`gemini-flash-latest`) generates it, explicitly instructed to use *only* the retrieved context and song attributes. If the key isn't set, or the call fails for any reason, a deterministic template does the same job offline — logged, not silent.
+5. **Reliability layer** (dashed lines in the diagram) — 11 automated `pytest` tests exercise retrieval, interpretation, and the fallback path; `logging` records every retrieval score, every dropped low-confidence match, and every LLM fallback trigger, so failures are visible in the console output rather than hidden.
 
 ---
 
@@ -85,61 +41,50 @@ Recommend: score every song in the catalog, sort descending, return the top `k`.
    python -m venv .venv
    source .venv/bin/activate      # Mac or Linux
    .venv\Scripts\activate         # Windows
+   ```
 
-2. Install dependencies
+2. Install dependencies:
 
-```bash
-pip install -r requirements.txt
-```
+   ```bash
+   pip install -r requirements.txt
+   ```
 
-3. Run the app:
+3. *(Optional)* Enable live Gemini-generated explanations by copying `.env.example` to `.env` and filling in your key:
 
-```bash
-python -m src.main
-```
+   ```bash
+   cp .env.example .env
+   # then edit .env and set GEMINI_API_KEY=...
+   ```
+
+   `.env` is gitignored — the key never gets committed. **Without this step the app still runs fully offline**, using a deterministic fallback template instead of a live LLM call, so setup works even with zero API keys.
+
+4. Run the app against the five built-in demo profiles:
+
+   ```bash
+   python -m src.main
+   ```
+
+5. Or describe a vibe in plain English instead:
+
+   ```bash
+   python -m src.main --query "rainy night studying, something mellow and acoustic"
+   ```
 
 ### Running Tests
-
-Run the starter tests with:
 
 ```bash
 pytest
 ```
 
-You can add more tests in `tests/test_recommender.py`.
+`tests/test_recommender.py` covers the original scoring/ranking logic; `tests/test_rag.py` covers retrieval, query interpretation, the confidence guardrail, and both the live-LLM and offline-fallback generation paths.
 
 ---
 
-## Sample Recommendation Output
+## Sample Interactions
 
-`src/main.py` now runs the recommender against five named `user_prefs` dictionaries in one pass: three "normal" taste profiles and two adversarial/edge-case profiles designed to probe the scoring logic. Full output of `python -m src.main`:
+**1. Structured profile (`python -m src.main`), "Chill Lofi" profile — offline fallback path:**
 
 ```
-Loading songs from data/songs.csv...
-Loaded songs: 18
-
-==================================================
-PROFILE: High-Energy Pop  {'genre': 'pop', 'mood': 'happy', 'energy': 0.85}
-TOP RECOMMENDATIONS
-==================================================
-
-1. Sunrise City (Score: 4.47)
-   Reasons: matches your favorite genre (pop) and matches your favorite mood (happy) and has an energy level close to what you like
-
-2. Gym Hero (Score: 2.92)
-   Reasons: matches your favorite genre (pop) and has an energy level close to what you like
-
-3. Rooftop Lights (Score: 2.41)
-   Reasons: matches your favorite mood (happy) and has an energy level close to what you like
-
-4. Storm Runner (Score: 0.94)
-   Reasons: has an energy level close to what you like
-
-5. Night Drive Loop (Score: 0.90)
-   Reasons: has an energy level close to what you like
-
-
-==================================================
 PROFILE: Chill Lofi  {'genre': 'lofi', 'mood': 'chill', 'energy': 0.35, 'likes_acoustic': True}
 TOP RECOMMENDATIONS
 ==================================================
@@ -147,131 +92,81 @@ TOP RECOMMENDATIONS
 1. Library Rain (Score: 4.93)
    Reasons: matches your favorite genre (lofi) and matches your favorite mood (chill) and has an energy level close to what you like and has an acoustic sound you tend to enjoy
 
-2. Midnight Coding (Score: 4.79)
+2. Midnight Coding (Score: 4.71)
    Reasons: matches your favorite genre (lofi) and matches your favorite mood (chill) and has an energy level close to what you like and has an acoustic sound you tend to enjoy
 
-3. Focus Flow (Score: 3.34)
-   Reasons: matches your favorite genre (lofi) and has an energy level close to what you like and has an acoustic sound you tend to enjoy
-
-4. Spacewalk Thoughts (Score: 2.89)
-   Reasons: matches your favorite mood (chill) and has an energy level close to what you like and has an acoustic sound you tend to enjoy
-
-5. Coffee Shop Stories (Score: 1.43)
-   Reasons: has an energy level close to what you like and has an acoustic sound you tend to enjoy
-
-
-==================================================
-PROFILE: Deep Intense Rock  {'genre': 'rock', 'mood': 'intense', 'energy': 0.9, 'likes_acoustic': False}
-TOP RECOMMENDATIONS
-==================================================
-
-1. Storm Runner (Score: 4.94)
-   Reasons: matches your favorite genre (rock) and matches your favorite mood (intense) and has an energy level close to what you like
-
-2. Gym Hero (Score: 2.94)
-   Reasons: matches your favorite mood (intense) and has an energy level close to what you like
-
-3. Neon Pulse Rave (Score: 1.43)
-   Reasons: has an energy level close to what you like
-
-4. Iron Collapse (Score: 1.42)
-   Reasons: has an energy level close to what you like
-
-5. Sunrise City (Score: 1.33)
-   Reasons: has an energy level close to what you like
-
-
-==================================================
-PROFILE: Adversarial: High-Energy Sad  {'genre': 'pop', 'mood': 'sad', 'energy': 0.9}
-TOP RECOMMENDATIONS
-==================================================
-
-1. Gym Hero (Score: 2.97)
-   Reasons: matches your favorite genre (pop) and has an energy level close to what you like
-
-2. Sunrise City (Score: 2.92)
-   Reasons: matches your favorite genre (pop) and has an energy level close to what you like
-
-3. Broken Porch Light (Score: 1.90)
-   Reasons: matches your favorite mood (sad)
-
-4. Storm Runner (Score: 0.99)
-   Reasons: has an energy level close to what you like
-
-5. Neon Pulse Rave (Score: 0.95)
-   Reasons: has an energy level close to what you like
-
-
-==================================================
-PROFILE: Adversarial: Nonexistent Genre/Mood  {'genre': 'vaporwave', 'mood': 'ecstatic', 'energy': 0.5, 'likes_acoustic': True}
-TOP RECOMMENDATIONS
-==================================================
-
-1. Coffee Shop Stories (Score: 1.31)
-   Reasons: has an energy level close to what you like and has an acoustic sound you tend to enjoy
-
-2. Focus Flow (Score: 1.29)
-   Reasons: has an energy level close to what you like and has an acoustic sound you tend to enjoy
-
-3. Library Rain (Score: 1.28)
-   Reasons: has an energy level close to what you like and has an acoustic sound you tend to enjoy
-
-4. Midnight Coding (Score: 1.27)
-   Reasons: has an energy level close to what you like and has an acoustic sound you tend to enjoy
-
-5. Island Drift (Score: 1.25)
-   Reasons: has an energy level close to what you like
+[RAG] source=fallback  retrieval_confidence=1.00
+[RAG] Top pick: "Library Rain" by Paper Lanterns (score 4.93) — matches your favorite genre (lofi) and matches your favorite mood (chill) and has an energy level close to what you like and has an acoustic sound you tend to enjoy. Related context: Lofi is low-fidelity, mellow, beat-driven music built for background listening during focused or relaxed activities like studying, coding, reading, or rainy-day downtime. It leans toward low-to-moderate energy and higher acousticness or warm, textured production.
 ```
 
-**What the adversarial profiles revealed:**
+**2. Free-text query, successful retrieval-grounded interpretation:**
 
-- **"High-Energy Sad" (`genre=pop, mood=sad, energy=0.9`)** combines signals that don't co-occur in the catalog (the only `sad`-mood song, *Broken Porch Light*, has energy 0.30). The scoring logic doesn't detect the contradiction — it just adds the mood bonus and the (low) energy-closeness term independently, so *Broken Porch Light* still cracks the top 5 at #3 purely on its mood match, ahead of *Storm Runner*, which is a much closer energy fit but shares no genre or mood. This shows the additive model can't distinguish "genuinely well-rounded match" from "sum of two unrelated partial matches" — it doesn't get tricked into crashing or erroring, but it does produce a top 5 that's arguably less coherent than what a human would pick for someone who wants energetic *and* sad music (an inherently contradictory ask).
-- **"Nonexistent Genre/Mood" (`genre=vaporwave, mood=ecstatic`)** — neither value exists anywhere in `data/songs.csv`. `score_song` degrades gracefully: the genre and mood conditionals simply never fire (no error, no crash), so the ranking falls back entirely to `energy` closeness and `acousticness`. The result is a reasonable, if generic, list of calm/acoustic songs near the target energy — proof the system fails safe rather than fails loud when preferences don't match the catalog vocabulary.
+```
+$ python -m src.main --query "rainy night studying, something mellow and acoustic"
 
-**Screenshot or video** *(optional)*: <!-- Insert a screenshot or demo video link here -->
+PROFILE: Free-text query: "rainy night studying, something mellow and acoustic"  {'genre': 'lofi', 'mood': 'chill', 'energy': 0.3, 'likes_acoustic': True}
+TOP RECOMMENDATIONS
+==================================================
+
+1. Library Rain (Score: 4.83)
+   Reasons: matches your favorite genre (lofi) and matches your favorite mood (chill) and has an energy level close to what you like and has an acoustic sound you tend to enjoy
+
+[RAG] source=fallback  retrieval_confidence=0.29
+[RAG] Top pick: "Library Rain" by Paper Lanterns (score 4.83) — ... Related context: Lofi is low-fidelity, mellow, beat-driven music built for background listening during focused or relaxed activities like studying, coding, reading, or rainy-day downtime. It leans toward low-to-moderate energy and higher acousticness or warm, textured production.
+```
+
+Note the query never says "lofi" or "chill" literally — those fields were inferred entirely from retrieval over the knowledge base.
+
+**3. Free-text query, ambiguous mood correctly dropped by the guardrail:**
+
+```
+$ python -m src.main --query "hype workout gym energy"
+
+PROFILE: Free-text query: "hype workout gym energy"  {'genre': 'EDM', 'energy': 0.85}
+TOP RECOMMENDATIONS
+==================================================
+
+1. Neon Pulse Rave (Score: 2.80)
+   Reasons: matches your favorite genre (EDM) and has an energy level close to what you like
+
+[RAG] source=fallback  retrieval_confidence=0.16
+[RAG] Top pick: "Neon Pulse Rave" by DJ Kilowatt (score 2.80) — matches your favorite genre (EDM) and has an energy level close to what you like. Related context: EDM (electronic dance music) is built for high-energy dancing and euphoric peaks, common at parties or raves. It sits at very high energy, high danceability, and essentially no acousticness.
+```
+
+Genre (`EDM`) was inferred confidently, but the top mood candidate ("romantic," similarity 0.109) was only 6% ahead of several unrelated runners-up — a statistical tie, not a real signal — so the guardrail dropped it rather than forcing a wrong mood into the profile. See **Testing Summary** for how this was found.
+
+All three examples above ran with no `GEMINI_API_KEY` set, which is why `source=fallback` — the same commands produce `source=llm` with a Gemini-generated (rather than templated) explanation once a key is configured in `.env`.
 
 ---
 
-## Experiments You Tried
+## Design Decisions
 
-### Weight Shift: energy ×2 (1.0 → 2.0), genre ×0.5 (2.0 → 1.0)
-
-Changed in `score_song` (`src/recommender.py`): genre-match bonus `2.0 → 1.0`, energy-closeness multiplier `1.0 → 2.0`. Verified the math stays valid before running: `energy_closeness = 1 - abs(song.energy - user.energy)` is always in `[0, 1]` since both `energy` values are bounded 0–1, so doubling its weight only moves its max contribution from 1.0 to 2.0 — no risk of negative or out-of-range scores. Genre's max contribution simply drops from 2.0 to 1.0. Reran `python -m src.main` against all five profiles; genre/mood bonuses and the ranking logic (`heapq.nlargest`) were untouched.
-
-**What changed:**
-- **High-Energy Pop** — *Rooftop Lights* (mood match + close energy, no genre match) jumped from #3 to #2, passing *Gym Hero* (genre match + close energy, no mood match). With energy weighted higher, a strong energy match now outweighs a genre match when mood is also on your side — genre alone is no longer enough to guarantee the #2 spot.
-- **Chill Lofi** — *Spacewalk Thoughts* (mood + energy match, no genre) rose from #4 to #3, ahead of *Focus Flow* (genre + energy match, no mood). Same pattern: energy weight now lets a mood+energy song outrank a genre+energy song.
-- **Deep Intense Rock / Adversarial: High-Energy Sad** — top-3 order was unchanged; scores shifted up but the relative ranking held because these profiles' top songs already had close energy matches, so nothing new overtook them.
-- **Adversarial: Nonexistent Genre/Mood** — since genre/mood never match here anyway, this profile is scored purely on the (now-doubled) energy term and acousticness. The ranking reshuffled — *Island Drift* (energy 0.48, closer to the 0.5 target) overtook the previous leaders, since energy closeness now dominates the score more heavily than acousticness does.
-
-**Accuracy vs. difference:** the recommendations are *different*, not obviously *more accurate*. Reweighting toward energy makes sense for a user who cares more about "does this feel right" than "is this literally my genre," but it also makes genre-only matches easier to bump out of the top ranks — for a user who explicitly picked a favorite genre, that's arguably a regression. Whether this is an improvement depends entirely on what the (unstated) true user preference actually is; the exercise mainly shows how sensitive the final ranking is to weight choices on a small catalog, where a handful of songs are separated by fractions of a point.
+- **TF-IDF over embeddings for retrieval.** A 28-document knowledge base doesn't need a downloaded embedding model — `scikit-learn`'s `TfidfVectorizer` + cosine similarity runs instantly, offline, with no model download, and is fully deterministic (same query always returns the same ranking). The trade-off is real: TF-IDF only sees literal word overlap, not meaning, so query wording that doesn't share vocabulary with the KB (e.g. "gym" vs. a doc that says "exercise") gets weak signal. That trade-off is acceptable here because the whole point is a small, inspectable system, not production-grade semantic search.
+- **Exact lookup for structured profiles, fuzzy retrieval only for free text.** Early testing showed TF-IDF retrieval for a query like `"pop happy"` sometimes surfaced the **"indie pop"** doc instead of **"pop"**, because the indie-pop doc's text happens to repeat the word "pop" more often. Since structured profiles already know the exact genre/mood string, there's no reason to risk that — `retrieve_exact()` does a direct topic match, and fuzzy `retrieve()` is reserved for free text, where no exact field exists to match against.
+- **Margin-over-runner-up, not a fixed similarity floor, for confidence.** A fixed threshold can't tell signal from noise on this corpus: the correct match for "rainy night studying" ("chill," 0.107) and a wrong match for "hype workout gym energy" ("romantic," 0.109) score almost identically in absolute terms. What actually differs is that "chill" clearly leads its runner-up (26% ahead) while "romantic" barely edges out four other moods (6% ahead — a near-tie). `_pick_confident_doc()` requires both a low absolute floor and a 10%+ margin over the runner-up before accepting a match.
+- **Gemini as an optional layer, template as the reliable default.** The rubric requires the app to run correctly and reproducibly for anyone who clones it — that can't depend on an API key existing. `generate_explanation()` always has a deterministic fallback path built from the same retrieved context an LLM would see, so the offline and LLM paths are never contradictory, just different in fluency. A key only upgrades the explanation's writing quality, never its accuracy.
+- **`.env` + `.gitignore`, not hardcoded keys.** `GEMINI_API_KEY` is read from the environment (optionally via a local `.env` loaded by a ~10-line zero-dependency loader in `main.py`), and `.env` is gitignored — so a real key never ends up in source control or shell history captured by a screen recording.
 
 ---
 
-## Limitations and Risks
+## Testing Summary
 
-Summarize some limitations of your recommender.
+**Automated tests:** 11/11 pytest tests pass — 2 for the original scoring/ranking logic (`test_recommender.py`), 9 new ones for retrieval, query interpretation, the confidence guardrail, and both generation paths (`test_rag.py`), including one that forces `GEMINI_API_KEY` to be unset so the fallback path is tested deterministically in CI regardless of the local environment.
 
-Examples:
+**What worked:**
+- `retrieve_exact()` correctly grounds every structured profile in the right genre/mood doc (confidence 1.00 in all 5 demo profiles).
+- Free-text interpretation correctly inferred `genre=lofi, mood=chill, energy=0.3, likes_acoustic=True` from `"rainy night studying, something mellow and acoustic"` with no literal field names in the query.
+- The offline fallback and, once tested with a real key, the live Gemini path both produced grounded, non-hallucinated explanations — the Gemini version for the adversarial "High-Energy Sad" profile even explicitly named the contradiction ("while a sad mood typically calls for slow ... this song features an intense mood"), which the template version can't do since it just concatenates text.
+- The `"Adversarial: Nonexistent Genre/Mood"` profile (`genre=vaporwave, mood=ecstatic`) degrades safely end-to-end: `retrieve_exact()` returns nothing, `retrieval_confidence=0.00`, and the explanation honestly states no related context was found instead of fabricating one.
 
-- It only works on a tiny catalog
-- It does not understand lyrics or language
-- It might over favor one genre or mood
+**What didn't work, until fixed:**
+- The first version of the confidence check used a single fixed similarity floor (0.15). Manually testing `"hype workout gym energy"` showed it would have accepted "romantic" as the inferred mood — a coincidental near-tie among five unrelated moods, not a real match. Comparing it against the legitimate "chill" match for a different query (nearly the same raw score) showed a fixed floor literally cannot distinguish the two cases; only the margin-over-runner-up check can. See **Design Decisions**.
+- TF-IDF's "indie pop" vs. "pop" confusion (above) was only caught by actually running the structured demo profiles and reading the retrieved context in the output, not by unit tests alone — a reminder that retrieval quality has to be eyeballed, not just asserted against.
 
-You will go deeper on this in your model card.
+**What I'd still improve:** the 28-document KB is small enough that TF-IDF occasionally has no strong signal at all for a mood (as with the workout query) — a larger KB or a real embedding model would reduce how often the guardrail has to fall back to "no opinion." There's also no automated eval of the live-Gemini explanation text itself (only manual spot checks) — a next step would be a small rubric-based check (e.g., does the explanation only reference facts present in the retrieved context) run against a fixed set of queries.
 
 ---
 
 ## Reflection
 
-Read and complete `model_card.md`:
-
-[**Model Card**](model_card.md)
-
-Write 1 to 2 paragraphs here about what you learned:
-
-- about how recommenders turn data into predictions
-- about where bias or unfairness could show up in systems like this
-
-
-
+The graded responsible-AI reflection — how I collaborated with AI, one helpful and one flawed AI suggestion, and this system's limitations — is in [`model_card.md`](model_card.md), not here.
